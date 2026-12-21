@@ -1,6 +1,11 @@
 import os
 
+from dotenv import load_dotenv
 from langchain_groq import ChatGroq
+
+
+# Charge les clés API du fichier .env (s'il existe)
+load_dotenv()
 
 
 llm = ChatGroq(

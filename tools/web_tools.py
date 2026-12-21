@@ -22,11 +22,12 @@ def web_search(query: str) -> str:
 
     response = requests.post(
         url,
-        json=payload
+        json=payload,
+        timeout=15
     )
 
-    print("STATUS :", response.status_code)
-    print("REPONSE :", response.text)
+    # Une erreur HTTP (clé invalide, quota...) doit être visible
+    response.raise_for_status()
 
     data = response.json()
 

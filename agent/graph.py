@@ -136,7 +136,7 @@ def format_conversation(
 # IMPORTS LANGCHAIN / LANGGRAPH
 # ============================================================
 
-from typing import TypedDict
+from typing import Annotated, TypedDict
 
 from langchain_core.messages import (
     HumanMessage,
@@ -148,6 +148,8 @@ from langgraph.graph import (
     StateGraph,
     END
 )
+
+from langgraph.graph.message import add_messages
 
 from langgraph.prebuilt import ToolNode
 
@@ -226,7 +228,12 @@ class State(TypedDict):
 
     user_question: str
 
-    messages: list
+    # add_messages : chaque nœud ajoute ses messages
+    # au lieu d'écraser les précédents.
+    messages: Annotated[list, add_messages]
+
+    # Historique propre à l'utilisateur courant
+    conversation: list
 
     plan: str
 
@@ -755,6 +762,18 @@ def extract_tools_from_plan(
     return planned_tools
 
 
+def build_tool_args(tool_name, user_question):
+    """
+    Les outils de recherche ont besoin d'une requête.
+    """
+
+    if tool_name in ("web_search", "search_knowledge_base"):
+
+        return {"query": user_question}
+
+    return {}
+
+
 # ============================================================
 # 9. AGENT
 # ============================================================
@@ -787,10 +806,8 @@ def agent_node(
     # Charger mémoire
     # --------------------------------------------------------
 
-    conversation = load_conversation()
-
     conversation_text = format_conversation(
-        conversation
+        state.get("conversation", [])
     )
 
     # --------------------------------------------------------
@@ -915,6 +932,16 @@ HISTORIQUE :
         messages
     )
 
+    # Lire les tokens avant de reconstruire la réponse,
+    # sinon usage_metadata est perdu.
+    (
+        input_tokens,
+        output_tokens,
+        total_tokens
+    ) = get_token_usage(
+        response
+    )
+
     # --------------------------------------------------------
     # Outils demandés par le LLM
     # --------------------------------------------------------
@@ -978,7 +1005,7 @@ HISTORIQUE :
                         tool_name,
 
                     "args":
-                        {},
+                        build_tool_args(tool_name, user_question),
 
                     "id":
                         f"planned_{tool_name}"
@@ -1011,18 +1038,6 @@ HISTORIQUE :
 
     print(
         f"⏱️ AGENT : {elapsed:.2f} s"
-    )
-
-    # --------------------------------------------------------
-    # Tokens
-    # --------------------------------------------------------
-
-    (
-        input_tokens,
-        output_tokens,
-        total_tokens
-    ) = get_token_usage(
-        response
     )
 
     # --------------------------------------------------------
@@ -1115,7 +1130,8 @@ def tools_node(
     )
 
     tool_node = ToolNode(
-        tools
+        tools,
+        handle_tool_errors=True
     )
 
     result = tool_node.invoke(
@@ -1140,9 +1156,23 @@ def tools_node(
         []
     ).copy()
 
+    errors = state.get(
+        "errors",
+        []
+    ).copy()
+
     for message in result[
         "messages"
     ]:
+
+        # Un outil en échec n'est pas compté comme utilisé
+        if getattr(message, "status", None) == "error":
+
+            errors.append(
+                f"{message.name} : {message.content}"
+            )
+
+            continue
 
         if hasattr(
             message,
@@ -1184,6 +1214,9 @@ def tools_node(
 
         "used_tools":
             used_tools,
+
+        "errors":
+            errors,
 
         "timings": {
 
@@ -1268,10 +1301,13 @@ def retry_node(
                         selected_tool,
 
                     "args":
-                        {},
+                        build_tool_args(
+                            selected_tool,
+                            state["user_question"]
+                        ),
 
                     "id":
-                        f"retry_{selected_tool}"
+                        f"retry_{selected_tool}_{state.get('retry_count', 0)}"
                 }
 
             ]
@@ -1407,6 +1443,9 @@ def agent_router(
 # ============================================================
 # 13. REVIEWER
 # ============================================================
+
+MAX_RETRIES = 2
+
 
 def reviewer_node(
     state: State
@@ -1686,6 +1725,32 @@ def reviewer_node(
     # CONTINUE
     # ========================================================
 
+    if missing_tools and state.get("retry_count", 0) >= MAX_RETRIES:
+
+        return {
+
+            "review":
+                "FAILED",
+
+            "review_reason":
+                "Échec après plusieurs essais : "
+                + ", ".join(missing_tools),
+
+            "timings": {
+
+                **state.get(
+                    "timings",
+                    {}
+                ),
+
+                "reviewer":
+                    elapsed
+            },
+
+            "trace":
+                trace
+        }
+
     if missing_tools:
 
         reason = (
@@ -1766,7 +1831,7 @@ def review_router(
 
     if state.get(
         "review"
-    ) == "DONE":
+    ) in ("DONE", "FAILED"):
 
         return "final_answer"
 
@@ -1847,10 +1912,8 @@ def final_answer_node(
 
     else:
 
-        conversation = load_conversation()
-
         conversation_text = format_conversation(
-            conversation
+            state.get("conversation", [])
         )
 
     # --------------------------------------------------------
@@ -2215,6 +2278,9 @@ if __name__ == "__main__":
             )
 
         ],
+
+        "conversation":
+            conversation_history,
 
         "plan":
             "",

@@ -1,3 +1,5 @@
+import os
+
 from langchain_core.tools import tool
 from langchain_ollama import OllamaEmbeddings
 from langchain_chroma import Chroma
@@ -44,7 +46,8 @@ bm25 = BM25Okapi(tokenized_chunks)
 # ============================================================
 
 embeddings = OllamaEmbeddings(
-    model="nomic-embed-text"
+    model="nomic-embed-text",
+    base_url=os.getenv("OLLAMA_URL")
 )
 
 

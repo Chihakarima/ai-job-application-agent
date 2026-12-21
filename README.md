@@ -35,7 +35,7 @@ Construit avec **LangGraph**, un **RAG hybride** (ChromaDB + BM25), une **recher
             └────┬─────┘  RAG, web    │
                  ▼                    ▼
             ┌──────────────────────────┐
-            │        reviewer          │  vérifie la qualité de la réponse
+            │        reviewer          │  vérifie que les outils ont réussi
             └────┬──────────────┬──────┘
                  │ insuffisant  │ validé
                  ▼              ▼
@@ -49,8 +49,8 @@ Construit avec **LangGraph**, un **RAG hybride** (ChromaDB + BM25), une **recher
 | `planner` | Analyse la demande et établit un plan d'action |
 | `agent` | Exécute le plan et décide d'appeler des outils |
 | `tools` | Outils CV / offre, base de connaissances (RAG), recherche web |
-| `reviewer` | Contrôle la qualité et la cohérence de la réponse |
-| `agent_retry` | Relance l'agent si la réponse est jugée insuffisante |
+| `reviewer` | Vérifie que les outils requis ont été exécutés sans erreur |
+| `agent_retry` | Relance l'agent les outils manquants ou en échec (2 essais maximum) |
 | `final_answer` | Produit la réponse finale structurée |
 
 ---

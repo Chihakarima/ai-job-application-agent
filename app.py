@@ -4,7 +4,7 @@ import os
 import streamlit as st
 
 from agent.graph import graph, save_run_history
-from tools.cv_tools import set_current_cv
+from tools.cv_tools import set_current_cv, set_current_offer
 
 
 # ============================================================
@@ -160,6 +160,46 @@ if uploaded_cv is not None:
 
 
 # ============================================================
+# OFFRE D'EMPLOI (OPTIONNELLE)
+# ============================================================
+
+st.subheader("💼 Offre d'emploi")
+
+uploaded_offer = st.file_uploader(
+    "Déposez l'offre (facultatif : sinon l'offre d'exemple est utilisée)",
+    type=["txt", "pdf"]
+)
+
+offer_text = None
+
+if uploaded_offer is not None:
+
+    try:
+
+        if uploaded_offer.name.lower().endswith(".pdf"):
+
+            from pypdf import PdfReader
+
+            offer_text = "\n".join(
+                page.extract_text() or ""
+                for page in PdfReader(uploaded_offer).pages
+            )
+
+        else:
+
+            offer_text = uploaded_offer.getvalue().decode("utf-8")
+
+    except Exception as e:
+
+        offer_text = ""
+
+        st.exception(e)
+
+# À refaire à chaque exécution de la page
+set_current_offer(offer_text)
+
+
+# ============================================================
 # QUESTION
 # ============================================================
 
@@ -197,6 +237,12 @@ if st.button(
             "⚠️ Veuillez d'abord déposer votre CV."
         )
 
+    elif uploaded_offer is not None and not offer_text.strip():
+
+        st.warning(
+            "⚠️ Le contenu de l'offre n'a pas pu être extrait."
+        )
+
     elif not cv_text.strip():
 
         st.warning(
@@ -208,6 +254,8 @@ if st.button(
         with st.spinner(
             "🤖 L'agent travaille..."
         ):
+
+            start_time = time.perf_counter()
 
             try:
 
@@ -228,6 +276,9 @@ if st.button(
                         question,
 
                     "messages": [],
+
+                    "conversation":
+                        st.session_state.setdefault("conversation", []),
 
                     "plan":
                         "",
@@ -303,6 +354,18 @@ if st.button(
                     result,
                     latency
                 )
+
+
+                # Mémoire limitée à la session de cet utilisateur
+                # (les 3 derniers échanges)
+                st.session_state["conversation"] = (
+                    st.session_state["conversation"]
+                    + [
+                        {"role": "user", "content": question},
+                        {"role": "assistant",
+                         "content": result["messages"][-1].content},
+                    ]
+                )[-6:]
 
 
                 # =================================================
@@ -580,6 +643,12 @@ if st.button(
                         "✅ Workflow validé par le Reviewer."
                     )
 
+                elif review == "FAILED":
+
+                    st.error(
+                        "❌ Certains outils ont échoué."
+                    )
+
                 elif review == "CONTINUE":
 
                     st.warning(
@@ -734,6 +803,15 @@ if st.button(
             # =====================================================
 
             except Exception as e:
+
+                # Garder la trace des exécutions en échec
+                save_run_history(
+                    {
+                        "errors": [str(e)],
+                        "llm_model": "openai/gpt-oss-20b"
+                    },
+                    time.perf_counter() - start_time
+                )
 
                 st.error(
                     "❌ Une erreur est survenue "
@@ -927,7 +1005,9 @@ if history:
                 "Temps dernier run",
                 f"{latest.get('duration', 0):.2f} s",
 
-                f"{latest.get('duration', 0) - previous.get('duration', 0):+.2f} s"
+                f"{latest.get('duration', 0) - previous.get('duration', 0):+.2f} s",
+
+                delta_color="inverse"
             )
 
 
@@ -949,7 +1029,9 @@ if history:
                 previous.get(
                     "retries",
                     0
-                )
+                ),
+
+                delta_color="inverse"
             )
 
 
@@ -971,7 +1053,9 @@ if history:
                 previous.get(
                     "total_tokens",
                     0
-                )
+                ),
+
+                delta_color="inverse"
             )
 
 

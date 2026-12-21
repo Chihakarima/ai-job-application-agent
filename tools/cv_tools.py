@@ -1,6 +1,7 @@
 
 from langchain_core.tools import tool
 from contextvars import ContextVar
+import re
 
 
 # ============================================================
@@ -48,6 +49,94 @@ def get_current_cv():
         return f.read()
 
 
+# Offre fournie par l'utilisateur (sinon data/job_offer.txt)
+CURRENT_OFFER = ContextVar(
+    "current_offer",
+    default=None
+)
+
+
+def set_current_offer(offer_text):
+    """
+    Définit l'offre de l'utilisateur actuel.
+    None : utiliser l'offre d'exemple.
+    """
+
+    CURRENT_OFFER.set(offer_text)
+
+
+def get_current_offer():
+
+    offer = CURRENT_OFFER.get()
+
+    if offer is not None:
+        return offer
+
+    with open(
+        "data/job_offer.txt",
+        "r",
+        encoding="utf-8"
+    ) as f:
+
+        return f.read()
+
+
+# ============================================================
+# COMPÉTENCES RECONNUES
+# ============================================================
+
+# Compétence -> écritures acceptées (mots entiers uniquement).
+SKILLS = {
+    "Python": ["python"],
+    "SQL": ["sql", "mysql", "postgresql"],
+    "Java": ["java"],
+    "JavaScript": ["javascript"],
+    "C++": ["c++"],
+    "Machine Learning": ["machine learning"],
+    "Deep Learning": ["deep learning"],
+    "NLP": ["nlp"],
+    "Computer Vision": ["computer vision", "vision par ordinateur"],
+    "LLM": ["llm", "llms"],
+    "RAG": ["rag"],
+    "LangChain": ["langchain"],
+    "LangGraph": ["langgraph"],
+    "Pandas": ["pandas"],
+    "NumPy": ["numpy"],
+    "Scikit-learn": ["scikit-learn", "scikit learn", "sklearn"],
+    "TensorFlow": ["tensorflow"],
+    "PyTorch": ["pytorch"],
+    "FastAPI": ["fastapi"],
+    "Flask": ["flask"],
+    "Spring Boot": ["spring boot"],
+    "Angular": ["angular"],
+    "MongoDB": ["mongodb"],
+    "MLflow": ["mlflow"],
+    "Docker": ["docker"],
+    "AWS": ["aws"],
+    "Azure": ["azure"],
+    "Power BI": ["power bi", "powerbi"],
+    "Git": ["git", "github", "gitlab"],
+}
+
+
+def extract_skills(text):
+    """
+    Retourne les compétences de SKILLS présentes dans le texte.
+    """
+
+    # Les PDF coupent souvent les lignes au milieu d'une expression.
+    text = " ".join(text.lower().split())
+
+    return {
+        skill
+        for skill, aliases in SKILLS.items()
+        if any(
+            re.search(rf"(?<!\w){re.escape(alias)}(?!\w)", text)
+            for alias in aliases
+        )
+    }
+
+
 # ============================================================
 # FONCTION INTERNE : CALCUL DE LA CORRESPONDANCE
 # ============================================================
@@ -74,69 +163,16 @@ def calculate_skill_match():
     # 2. LIRE L'OFFRE
     # ========================================================
 
-    with open(
-        "data/job_offer.txt",
-        "r",
-        encoding="utf-8"
-    ) as f:
-
-        offer = f.read()
+    offer = get_current_offer()
 
 
     # ========================================================
-    # 3. LISTE DES COMPÉTENCES
+    # 3 à 5. COMPÉTENCES DU CV ET DE L'OFFRE
     # ========================================================
 
-    skills = [
+    cv_skills = extract_skills(cv)
 
-        "Python",
-
-        "SQL",
-
-        "Machine Learning",
-
-        "Deep Learning",
-
-        "Pandas",
-
-        "NumPy",
-
-        "Scikit-learn",
-
-        "TensorFlow",
-
-        "PyTorch",
-
-        "Docker",
-
-        "AWS",
-
-        "Power BI",
-
-        "Git"
-    ]
-
-
-    # ========================================================
-    # 4. COMPÉTENCES DU CV
-    # ========================================================
-
-    cv_skills = {
-        skill
-        for skill in skills
-        if skill.lower() in cv.lower()
-    }
-
-
-    # ========================================================
-    # 5. COMPÉTENCES DE L'OFFRE
-    # ========================================================
-
-    job_skills = {
-        skill
-        for skill in skills
-        if skill.lower() in offer.lower()
-    }
+    job_skills = extract_skills(offer)
 
 
     # ========================================================
@@ -208,15 +244,7 @@ def get_job_offer() -> str:
     Récupère le contenu de l'offre d'emploi.
     """
 
-    with open(
-        "data/job_offer.txt",
-        "r",
-        encoding="utf-8"
-    ) as f:
-
-        offer = f.read()
-
-    return offer
+    return get_current_offer()
 
 
 # ============================================================
