@@ -17,7 +17,8 @@ def web_search(query: str) -> str:
         "api_key": api_key,
         "query": query,
         "search_depth": "basic",
-        "max_results": 5
+        "max_results": 5,
+        "time_range": "year"
     }
 
     response = requests.post(

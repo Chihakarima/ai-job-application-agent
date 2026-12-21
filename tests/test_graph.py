@@ -60,3 +60,18 @@ def test_failing_tool_is_reported_and_retries_stop(monkeypatch):
 def test_skills_are_whole_words():
     assert extract_skills("JavaScript, storage, digital") == {"JavaScript"}
     assert extract_skills("Machine\nLearning, C++, MySQL") == {"Machine Learning", "C++", "SQL"}
+
+
+def test_web_question_calls_web_search(monkeypatch):
+    queries = []
+
+    def fake_search(query):
+        queries.append(query)
+        return "résultat web"
+
+    monkeypatch.setattr(g.web_search, "func", fake_search)
+    question = "cherche sur internet les tendances IA"
+    result = run(monkeypatch, question)
+    assert queries == [question]
+    assert "web_search" in result["used_tools"]
+    assert result["review"] == "DONE"

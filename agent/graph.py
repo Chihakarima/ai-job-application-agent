@@ -3,6 +3,7 @@ import sys
 import os
 import time
 import json
+from datetime import date
 
 # ============================================================
 # IMPORTS OUTILS
@@ -86,6 +87,8 @@ def save_conversation(
             "content": assistant_message
         }
     )
+
+    os.makedirs(os.path.dirname(CONVERSATION_FILE), exist_ok=True)
 
     with open(
         CONVERSATION_FILE,
@@ -408,6 +411,8 @@ def save_run_history(
         run
     )
 
+    os.makedirs(os.path.dirname(HISTORY_FILE), exist_ok=True)
+
     with open(
         HISTORY_FILE,
         "w",
@@ -422,6 +427,26 @@ def save_run_history(
         )
 
     return run
+
+
+WEB_KEYWORDS = [
+    "sur le web",
+    "sur internet",
+    "actualité",
+    "récentes",
+    "récents",
+    "tendances"
+]
+
+
+def is_web_requested(question):
+
+    question = question.lower()
+
+    return any(
+        keyword in question
+        for keyword in WEB_KEYWORDS
+    )
 
 
 # ============================================================
@@ -619,6 +644,16 @@ def planner_node(
 
         plan_steps.append(
             "search_knowledge_base"
+        )
+
+    # --------------------------------------------------------
+    # Recherche web
+    # --------------------------------------------------------
+
+    if is_web_requested(user_question):
+
+        plan_steps.append(
+            "web_search"
         )
 
     # ========================================================
@@ -1703,6 +1738,19 @@ def reviewer_node(
                 "search_knowledge_base"
             )
 
+    # --------------------------------------------------------
+    # Recherche web
+    # --------------------------------------------------------
+
+    if (
+        is_web_requested(user_question)
+        and "web_search" not in used_tools
+    ):
+
+        missing_tools.append(
+            "web_search"
+        )
+
     # ========================================================
     # Temps + trace
     # ========================================================
@@ -1924,6 +1972,11 @@ def final_answer_node(
 Tu es l'assistant final d'un Agent IA
 d'analyse de candidatures.
 
+DATE DU JOUR :
+
+{date.today().isoformat()}
+
+
 QUESTION ACTUELLE :
 
 {user_question}
@@ -1976,6 +2029,16 @@ du CV et des outils correspondants.
 11. Ne prétends jamais que la candidature
 a été acceptée ou que l'utilisateur
 a été recruté.
+
+12. N'écris une date ou une année que si
+elle figure dans les résultats des outils.
+Ne devine jamais une année absente. Si les
+sources ne sont pas datées, dis-le.
+
+13. Pour les conseils, reprends uniquement
+ceux de get_improvement_advice. N'ajoute
+aucun conseil général. S'il n'y a aucune
+compétence manquante, dis-le et arrête-toi.
 """
 
     # --------------------------------------------------------
